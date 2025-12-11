@@ -1,0 +1,141 @@
+basePath: /
+definitions:
+  dto.ErrorDetail:
+    properties:
+      code:
+        type: string
+      message:
+        type: string
+    type: object
+  dto.ErrorResponse:
+    properties:
+      error:
+        $ref: '#/definitions/dto.ErrorDetail'
+    type: object
+  dto.GatewayReportsResponseDTO:
+    properties:
+      reports:
+        items:
+          $ref: '#/definitions/internal_gateway_dto.ReportDTO'
+        type: array
+    type: object
+  dto.GatewayResponseDTO:
+    properties:
+      report:
+        $ref: '#/definitions/internal_gateway_dto.ReportDTO'
+    type: object
+  internal_gateway_dto.ReportDTO:
+    properties:
+      created_at:
+        type: string
+      id:
+        type: string
+      is_plagiarized:
+        type: boolean
+      status:
+        type: string
+      work_id:
+        type: string
+    type: object
+host: localhost:8082
+info:
+  contact: {}
+  description: Сервис-посредник между FileStorage и Analysis.
+  title: Gateway API
+  version: "1.0"
+paths:
+  /assignments/reports:
+    get:
+      description: Возвращает отчеты по заданию
+      parameters:
+      - description: ID задания
+        in: query
+        name: assignment_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/dto.GatewayReportsResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Получить отчеты
+      tags:
+      - reports
+  /works:
+    post:
+      consumes:
+      - multipart/form-data
+      description: Принимает файл, сохраняет его в хранилище, а затем отправляет на
+        анализ
+      parameters:
+      - description: ID студента
+        in: formData
+        name: student_id
+        required: true
+        type: string
+      - description: ID задания (контрольная работа, домашнее задание и т.д.)
+        in: formData
+        name: assignment_id
+        required: true
+        type: string
+      - description: Файл с работой
+        in: formData
+        name: file
+        required: true
+        type: file
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/dto.GatewayResponseDTO'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Отправка работы
+      tags:
+      - works
+  /works/wordcloud:
+    get:
+      description: Возвращает картинку (.png) с облаком слов по работе
+      parameters:
+      - description: ID работы
+        in: query
+        name: work_id
+        required: true
+        type: string
+      produces:
+      - image/png
+      responses:
+        "200":
+          description: PNG image
+          schema:
+            type: string
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+        "500":
+          description: Internal Server Error
+          schema:
+            $ref: '#/definitions/dto.ErrorResponse'
+      summary: Облако слов
+      tags:
+      - wordcloud
+swagger: "2.0"

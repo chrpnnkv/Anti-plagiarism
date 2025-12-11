@@ -1,0 +1,94 @@
+version: "3.9"
+
+services:
+  minio:
+    image: minio/minio:latest
+    container_name: minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: [ "CMD", "curl", "-f", "http://localhost:9000/minio/health/live" ]
+      interval: 5s
+      timeout: 2s
+      retries: 5
+
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d analysis_db"]
+      interval: 2s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  filestorage:
+    build:
+      context: .
+      dockerfile: cmd/filestorage/Dockerfile
+    container_name: filestorage
+    environment:
+      S3_ENDPOINT: ${S3_ENDPOINT}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY}
+      S3_SECRET_KEY: ${S3_SECRET_KEY}
+      S3_BUCKET: ${S3_BUCKET}
+      S3_USE_SSL: ${S3_USE_SSL}
+      FILESTORAGE_HTTP_PORT: "${FILESTORAGE_HTTP_PORT}"
+    ports:
+      - "8081:8081"
+    depends_on:
+      minio:
+        condition: service_healthy
+    restart: on-failure
+
+  analysis:
+    build:
+      context: .
+      dockerfile: cmd/analysis/Dockerfile
+    container_name: analysis
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      FILESTORAGE_BASE_URL: ${FILESTORAGE_BASE_URL}
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+      filestorage:
+        condition: service_started
+
+  gateway:
+    build:
+      context: .
+      dockerfile: cmd/gateway/Dockerfile
+    container_name: gateway
+    environment:
+      ANALYSIS_BASE_URL: ${ANALYSIS_BASE_URL}
+      FILESTORAGE_BASE_URL: ${FILESTORAGE_BASE_URL}
+      GATEWAY_HTTP_PORT: "${GATEWAY_HTTP_PORT}"
+    ports:
+      - "8082:8082"
+    depends_on:
+      filestorage:
+        condition: service_started
+      analysis:
+        condition: service_started
+
+volumes:
+  minio-data:
+  pg-data:
